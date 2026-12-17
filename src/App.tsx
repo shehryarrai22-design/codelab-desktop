@@ -10,6 +10,7 @@ const starter = ["// Welcome to CodeLab", "// A focused workspace for building g
 export default function App() {
   const [root, setRoot] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [explorerFolder, setExplorerFolder] = useState<string | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([{ name: "welcome.ts", path: "welcome.ts", content: starter }]);
   const [active, setActive] = useState("welcome.ts");
   const [sidebar, setSidebar] = useState("explorer");
@@ -40,11 +41,12 @@ export default function App() {
   async function openFolder() {
     if (!window.codeLab) { setStatus("Open this project in the CodeLab desktop app"); return; }
     const folder = await window.codeLab.openFolder();
-    if (folder) { setRoot(folder); setEntries(await window.codeLab.readDir(folder)); setStatus("Workspace opened"); setSidebar("explorer"); }
+    if (folder) { setRoot(folder); setExplorerFolder(folder); setEntries(await window.codeLab.readDir(folder)); setStatus("Workspace opened"); setSidebar("explorer"); }
   }
 
   async function openEntry(entry: Entry | SearchResult) {
     if ("kind" in entry && entry.kind === "directory" && window.codeLab) {
+      setExplorerFolder(entry.path);
       setEntries(await window.codeLab.readDir(entry.path));
       return;
     }
@@ -54,6 +56,26 @@ export default function App() {
     setActive(entry.path);
     setSidebar("explorer");
     setStatus("Opened " + entry.name);
+  }
+
+  async function createNewFile() {
+    if (!window.codeLab || !explorerFolder) {
+      setStatus("Open a folder first to create a file");
+      return;
+    }
+    const name = window.prompt("Enter a file name (for example: app.js)");
+    if (!name?.trim()) return;
+    try {
+      const filePath = await window.codeLab.createFile(explorerFolder, name.trim());
+      const fileName = filePath.split(/[\\/]/).pop() ?? name.trim();
+      setEntries(await window.codeLab.readDir(explorerFolder));
+      setTabs(old => [...old, { name: fileName, path: filePath, content: "" }]);
+      setActive(filePath);
+      setSidebar("explorer");
+      setStatus("Created " + fileName);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not create file");
+    }
   }
 
   function update(value?: string) {
@@ -105,7 +127,7 @@ export default function App() {
         <div className="activity-spacer" /><button className="activity"><Zap /></button><button className="activity" onClick={() => setSidebar("settings")}><Settings2 /></button>
       </aside>
       <aside className="sidebar">
-        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder}><FolderOpen size={15} /></button></div>
+        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><div className="side-heading-actions">{sidebar === "explorer" && <button className="subtle-icon" onClick={createNewFile} title="New File"><FilePlus2 size={15} /></button>}<button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder} title={sidebar === "search" ? "Search" : "Open Folder"}><FolderOpen size={15} /></button></div></div>
         {sidebar === "explorer" ? <>
           <div className="section-label"><ChevronDown size={13} />{root?.split(/[\\/]/).pop() ?? "NO FOLDER OPEN"}</div>
           {entries.length ? entries.map(e => <button className="file-row" key={e.path} onClick={() => openEntry(e)}>{e.kind === "directory" ? <Folder className="folder-icon" size={15} /> : <FileCode2 className="file-icon" size={15} />}<span>{e.name}</span></button>) : <div className="empty-explorer"><div className="empty-icon"><FolderOpen size={23} /></div><p>Your workspace starts here.</p><span>Open a folder to explore your project files.</span><button className="primary-button" onClick={openFolder}>Open Folder</button></div>}

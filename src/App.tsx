@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
-import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, Files, Folder, FolderOpen, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
+import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, FilePlus2, Files, Folder, FolderOpen, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
 
 type Entry = { name: string; path: string; kind: "file" | "directory" };
 type Tab = { name: string; path: string; content: string; dirty?: boolean };

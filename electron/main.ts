@@ -37,6 +37,19 @@ ipcMain.handle("fs:readDir", async (_e, folder: string) => {
   }));
 });
 
+ipcMain.handle("fs:createFile", async (_e, folder: string, name: string) => {
+  if (typeof folder !== "string" || typeof name !== "string") throw new Error("Invalid file details");
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === "." || trimmed === ".." || /[\\\\/<>:"|?*\\x00-\\x1f]/.test(trimmed)) {
+    throw new Error("Enter a valid file name without folder paths or special characters");
+  }
+  const root = path.resolve(folder);
+  const filePath = path.resolve(root, trimmed);
+  if (path.dirname(filePath) !== root) throw new Error("File must be created inside the open folder");
+  await fs.writeFile(filePath, "", { encoding: "utf8", flag: "wx" });
+  return filePath;
+});
+
 ipcMain.handle("fs:readFile", async (_e, file: string) => fs.readFile(file, "utf8"));
 ipcMain.handle("fs:writeFile", async (_e, file: string, content: string) => {
   await fs.writeFile(file, content, "utf8");

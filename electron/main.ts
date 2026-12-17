@@ -19,7 +19,7 @@ function createWindow() {
   else win.loadFile(path.join(__dirname, "../dist/index.html"));
 }
 
-ipcMain.handle("dialog:openFolder", async () => {
+ipcMain.handle("dialog:openFile", async () => {\n  const r = await dialog.showOpenDialog({ properties: ["openFile"] });\n  return r.canceled ? null : r.filePaths[0] ?? null;\n});\n\nipcMain.handle("dialog:openFolder", async () => {
   const r = await dialog.showOpenDialog({ properties: ["openDirectory"] });
   return r.canceled ? null : r.filePaths[0] ?? null;
 });

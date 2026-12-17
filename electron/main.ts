@@ -19,7 +19,12 @@ function createWindow() {
   else win.loadFile(path.join(__dirname, "../dist/index.html"));
 }
 
-ipcMain.handle("dialog:openFile", async () => {\n  const r = await dialog.showOpenDialog({ properties: ["openFile"] });\n  return r.canceled ? null : r.filePaths[0] ?? null;\n});\n\nipcMain.handle("dialog:openFolder", async () => {
+ipcMain.handle("dialog:openFile", async () => {
+  const r = await dialog.showOpenDialog({ properties: ["openFile"] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+});
+
+ipcMain.handle("dialog:openFolder", async () => {
   const r = await dialog.showOpenDialog({ properties: ["openDirectory"] });
   return r.canceled ? null : r.filePaths[0] ?? null;
 });
@@ -65,7 +70,8 @@ ipcMain.handle("search:workspace", async (_e, folder: string, query: string) => 
         if (stat.size > 1024 * 1024) continue;
         const content = await fs.readFile(filePath, "utf8");
         if (content.includes("\u0000")) continue;
-        const lines = content.split(/\r?\n/);
+        const lines = content.split(/\r?
+/);
         for (let i = 0; i < lines.length && results.length < 200; i++) {
           if (lines[i].toLocaleLowerCase().includes(term)) {
             results.push({

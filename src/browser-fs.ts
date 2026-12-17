@@ -87,7 +87,7 @@ async function openFile() {
   const selected = await picker.call(window, { multiple: false });
   const handle = selected[0];
   if (!handle) return null;
-  const path = handle.name + "-" + Math.random().toString(36).slice(2, 8);
+  const path = handle.name;
   remember(path, handle);
   return path;
 }

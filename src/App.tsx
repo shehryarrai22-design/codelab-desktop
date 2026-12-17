@@ -20,6 +20,8 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [showNewFileInput, setShowNewFileInput] = useState(false);
+  const [newFileName, setNewFileName] = useState("");
   const current = tabs.find(t => t.path === active) ?? tabs[0];
 
   const language = useMemo(() => {
@@ -64,14 +66,16 @@ export default function App() {
       setStatus("Open a folder first to create a file");
       return;
     }
-    const name = window.prompt("Enter a file name (for example: app.js)");
-    if (!name?.trim()) return;
+    const name = newFileName.trim();
+    if (!name) { setStatus("Enter a file name"); return; }
     try {
-      const filePath = await window.codeLab.createFile(explorerFolder, name.trim());
-      const fileName = filePath.split(/[\\/]/).pop() ?? name.trim();
+      const filePath = await window.codeLab.createFile(explorerFolder, name);
+      const fileName = filePath.split(/[\\/]/).pop() ?? name;
       setEntries(await window.codeLab.readDir(explorerFolder));
       setTabs(old => [...old, { name: fileName, path: filePath, content: "" }]);
       setActive(filePath);
+      setNewFileName("");
+      setShowNewFileInput(false);
       setSidebar("explorer");
       setStatus("Created " + fileName);
     } catch (error) {
@@ -128,9 +132,10 @@ export default function App() {
         <div className="activity-spacer" /><button className="activity"><Zap /></button><button className="activity" onClick={() => setSidebar("settings")}><Settings2 /></button>
       </aside>
       <aside className="sidebar">
-        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><div className="side-heading-actions">{sidebar === "explorer" && <button className="subtle-icon" onClick={createNewFile} title="New File"><FilePlus2 size={15} /></button>}<button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder} title={sidebar === "search" ? "Search" : "Open Folder"}><FolderOpen size={15} /></button></div></div>
+        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><div className="side-heading-actions">{sidebar === "explorer" && <button className="subtle-icon" onClick={() => { if (!explorerFolder) { setStatus("Open a folder first to create a file"); return; } setShowNewFileInput(true); setNewFileName(""); }} title="New File"><FilePlus2 size={15} /></button>}<button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder} title={sidebar === "search" ? "Search" : "Open Folder"}><FolderOpen size={15} /></button></div></div>
         {sidebar === "explorer" ? <>
           <div className="section-label"><ChevronDown size={13} />{root?.split(/[\\/]/).pop() ?? "NO FOLDER OPEN"}</div>
+          {showNewFileInput && <form onSubmit={e => { e.preventDefault(); void createNewFile(); }} style={{ display: "flex", gap: 6, padding: "8px 10px" }}><input autoFocus value={newFileName} onChange={e => setNewFileName(e.target.value)} placeholder="Enter file name..." aria-label="New file name" style={{ minWidth: 0, width: "100%", background: "#20212a", color: "#fff", border: "1px solid #6c63ff", borderRadius: 5, padding: "6px 8px", outline: "none" }} onKeyDown={e => { if (e.key === "Escape") setShowNewFileInput(false); }} /><button type="submit" className="subtle-icon" title="Create file"><FilePlus2 size={15} /></button><button type="button" className="subtle-icon" title="Cancel" onClick={() => setShowNewFileInput(false)}><X size={15} /></button></form>}
           {entries.length ? entries.map(e => <button className="file-row" key={e.path} onClick={() => openEntry(e)}>{e.kind === "directory" ? <Folder className="folder-icon" size={15} /> : <FileCode2 className="file-icon" size={15} />}<span>{e.name}</span></button>) : <div className="empty-explorer"><div className="empty-icon"><FolderOpen size={23} /></div><p>Your workspace starts here.</p><span>Open a folder to explore your project files.</span><button className="primary-button" onClick={openFolder}>Open Folder</button></div>}
         </> : sidebar === "search" ? <div className="search-pane">
           <label className="search-label" htmlFor="workspace-search">SEARCH IN FILES</label>

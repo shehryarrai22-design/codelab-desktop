@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, Files, Folder, FolderOpen, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
 
@@ -25,6 +25,17 @@ export default function App() {
     const map: Record<string, string> = { ts: "typescript", tsx: "typescript", js: "javascript", jsx: "javascript", py: "python", html: "html", css: "css", json: "json", md: "markdown" };
     return map[ext] ?? "plaintext";
   }, [current]);
+
+  async function openFile() {
+    if (!window.codeLab) { setStatus("Open this project in the CodeLab desktop app"); return; }
+    const file = await window.codeLab.openFile();
+    if (!file) return;
+    const name = file.split(/[\\\\/]/).pop() ?? file;
+    const content = await window.codeLab.readFile(file);
+    setTabs(old => old.some(t => t.path === file) ? old.map(t => t.path === file ? { ...t, content } : t) : [...old, { name, path: file, content }]);
+    setActive(file);
+    setStatus("Opened " + name);
+  }
 
   async function openFolder() {
     if (!window.codeLab) { setStatus("Open this project in the CodeLab desktop app"); return; }
@@ -57,6 +68,17 @@ export default function App() {
     } else setStatus("Open a local file to save changes");
   }
 
+  useEffect(() => {
+    function handleShortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        void openFile();
+      }
+    }
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
   async function runSearch() {
     if (!root || !window.codeLab || !searchQuery.trim()) { setSearchResults([]); return; }
     setSearching(true);
@@ -73,7 +95,7 @@ export default function App() {
     <header className="titlebar">
       <div className="brand"><div className="brand-mark"><Code2 size={17} /></div><span>Code<span className="brand-accent">Lab</span></span><span className="edition">DESKTOP</span></div>
       <div className="top-center">Workspace <ChevronDown size={13} /><span className="muted">/ {root?.split(/[\\/]/).pop() ?? "Untitled project"}</span></div>
-      <div className="top-actions"><button className="icon-button" onClick={() => setSidebar("search")} title="Search workspace"><Search size={16} /></button><button className="icon-button" onClick={() => setSidebar("settings")}><Settings2 size={16} /></button><div className="avatar">SR</div></div>
+      <div className="top-actions"><button className="icon-button" onClick={openFile} title="Open File (Ctrl+O)"><FileCode2 size={16} /><span>Open File</span></button><button className="icon-button" onClick={() => setSidebar("search")} title="Search workspace"><Search size={16} /></button><button className="icon-button" onClick={() => setSidebar("settings")}><Settings2 size={16} /></button><div className="avatar">SR</div></div>
     </header>
     <div className="main-layout">
       <aside className="activitybar">

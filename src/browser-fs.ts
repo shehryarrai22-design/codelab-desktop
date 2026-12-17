@@ -1,8 +1,6 @@
 type AnyHandle = any;
 
 const handles = new Map<string, AnyHandle>();
-let rootPath: string | null = null;
-let rootHandle: AnyHandle | null = null;
 
 function browserApi() {
   return window as any;
@@ -48,7 +46,7 @@ async function readFile(path: string) {
 
 async function createFile(folder: string, name: string) {
   const clean = name.trim();
-  if (!clean || clean === "." || clean === ".." || /[\\/\\\\<>:"|?*\\x00-\\x1f]/.test(clean)) {
+  if (!clean || clean === "." || clean === ".." || /[\/\\<>:"|?*\x00-\x1f]/.test(clean)) {
     throw new Error("Enter a valid file name without folder paths or special characters");
   }
   const directory = await getDirectory(folder);
@@ -75,10 +73,8 @@ async function openFolder() {
   if (!picker) throw new Error("Folder access requires a recent version of Chrome or Edge.");
   const handle = await picker.call(window, { mode: "readwrite" });
   handles.clear();
-  rootHandle = handle;
-  rootPath = handle.name;
-  remember(rootPath, handle);
-  return rootPath;
+  remember(handle.name, handle);
+  return handle.name;
 }
 
 async function openFile() {
@@ -87,9 +83,8 @@ async function openFile() {
   const selected = await picker.call(window, { multiple: false });
   const handle = selected[0];
   if (!handle) return null;
-  const path = handle.name;
-  remember(path, handle);
-  return path;
+  remember(handle.name, handle);
+  return handle.name;
 }
 
 async function searchFiles(folder: string, query: string) {
@@ -111,8 +106,8 @@ async function searchFiles(folder: string, query: string) {
         const file = await handle.getFile();
         if (file.size > 1024 * 1024) continue;
         const content = await file.text();
-        if (content.includes("\\u0000")) continue;
-        const lines = content.split(/\\r?\\n/);
+        if (content.includes("\u0000")) continue;
+        const lines = content.split(/\r?\n/);
         for (let i = 0; i < lines.length && results.length < 200; i++) {
           if (lines[i].toLocaleLowerCase().includes(term)) {
             results.push({ name, path: childPath, line: i + 1, preview: lines[i].trim().slice(0, 180) });
@@ -128,13 +123,5 @@ async function searchFiles(folder: string, query: string) {
 }
 
 if (!window.codeLab && browserApi().showDirectoryPicker && browserApi().showOpenFilePicker) {
-  window.codeLab = {
-    openFolder,
-    openFile,
-    readDir,
-    readFile,
-    createFile,
-    writeFile,
-    searchFiles
-  };
+  window.codeLab = { openFolder, openFile, readDir, readFile, createFile, writeFile, searchFiles };
 }

@@ -70,8 +70,7 @@ ipcMain.handle("search:workspace", async (_e, folder: string, query: string) => 
         if (stat.size > 1024 * 1024) continue;
         const content = await fs.readFile(filePath, "utf8");
         if (content.includes("\u0000")) continue;
-        const lines = content.split(/\r?
-/);
+        const lines = content.split(/\r?\n/);
         for (let i = 0; i < lines.length && results.length < 200; i++) {
           if (lines[i].toLocaleLowerCase().includes(term)) {
             results.push({

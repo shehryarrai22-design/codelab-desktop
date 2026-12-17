@@ -1,14 +1,93 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+
 const isDev = !app.isPackaged;
+const ignoredDirectories = new Set([".git", "node_modules", "dist", "release", ".next", "coverage"]);
+
 function createWindow() {
-  const win = new BrowserWindow({width:1440,height:920,minWidth:980,minHeight:640,backgroundColor:"#101114",title:"CodeLab",webPreferences:{preload:path.join(__dirname,"preload.js"),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-  if (isDev) win.loadURL("http://127.0.0.1:5173"); else win.loadFile(path.join(__dirname,"../dist/index.html"));
+  const win = new BrowserWindow({
+    width: 1440, height: 920, minWidth: 980, minHeight: 640,
+    backgroundColor: "#101114",
+    title: "CodeLab",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true, nodeIntegration: false, sandbox: true
+    }
+  });
+  if (isDev) win.loadURL("http://127.0.0.1:5173");
+  else win.loadFile(path.join(__dirname, "../dist/index.html"));
 }
-ipcMain.handle("dialog:openFolder",async()=>{const r=await dialog.showOpenDialog({properties:["openDirectory"]});return r.canceled?null:r.filePaths[0]??null;});
-ipcMain.handle("fs:readDir",async(_e,folder:string)=>{const entries=await fs.readdir(folder,{withFileTypes:true});return entries.map(x=>({name:x.name,path:path.join(folder,x.name),kind:x.isDirectory()?"directory":"file"}));});
-ipcMain.handle("fs:readFile",async(_e,file:string)=>fs.readFile(file,"utf8"));
-ipcMain.handle("fs:writeFile",async(_e,file:string,content:string)=>{await fs.writeFile(file,content,"utf8");return true;});
-app.whenReady().then(()=>{createWindow();app.on("activate",()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});});
-app.on("window-all-closed",()=>{if(process.platform!=="darwin")app.quit();});
+
+ipcMain.handle("dialog:openFolder", async () => {
+  const r = await dialog.showOpenDialog({ properties: ["openDirectory"] });
+  return r.canceled ? null : r.filePaths[0] ?? null;
+});
+
+ipcMain.handle("fs:readDir", async (_e, folder: string) => {
+  const entries = await fs.readdir(folder, { withFileTypes: true });
+  return entries.map(x => ({
+    name: x.name, path: path.join(folder, x.name),
+    kind: x.isDirectory() ? "directory" : "file"
+  }));
+});
+
+ipcMain.handle("fs:readFile", async (_e, file: string) => fs.readFile(file, "utf8"));
+ipcMain.handle("fs:writeFile", async (_e, file: string, content: string) => {
+  await fs.writeFile(file, content, "utf8");
+  return true;
+});
+
+ipcMain.handle("search:workspace", async (_e, folder: string, query: string) => {
+  if (typeof folder !== "string" || typeof query !== "string") return [];
+  const term = query.trim().toLocaleLowerCase();
+  if (!term || term.length > 200) return [];
+  const root = path.resolve(folder);
+  const results: { name: string; path: string; line: number; preview: string }[] = [];
+
+  async function walk(directory: string): Promise<void> {
+    if (results.length >= 200) return;
+    let entries;
+    try { entries = await fs.readdir(directory, { withFileTypes: true }); }
+    catch { return; }
+
+    for (const entry of entries) {
+      if (results.length >= 200) break;
+      if (entry.isDirectory()) {
+        if (!ignoredDirectories.has(entry.name)) await walk(path.join(directory, entry.name));
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const filePath = path.resolve(directory, entry.name);
+      if (!filePath.startsWith(root + path.sep)) continue;
+      try {
+        const stat = await fs.stat(filePath);
+        if (stat.size > 1024 * 1024) continue;
+        const content = await fs.readFile(filePath, "utf8");
+        if (content.includes("\u0000")) continue;
+        const lines = content.split(/\r?\n/);
+        for (let i = 0; i < lines.length && results.length < 200; i++) {
+          if (lines[i].toLocaleLowerCase().includes(term)) {
+            results.push({
+              name: entry.name, path: filePath, line: i + 1,
+              preview: lines[i].trim().slice(0, 180)
+            });
+          }
+        }
+      } catch { /* Skip unreadable or non-text files. */ }
+    }
+  }
+
+  await walk(root);
+  return results;
+});
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

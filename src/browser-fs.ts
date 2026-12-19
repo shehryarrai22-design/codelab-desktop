@@ -62,21 +62,14 @@ async function createFile(folder: string, name: string) {
 
 async function createFolder(parent: string, name: string) {
   const clean = name.trim();
-  if (!clean || clean === "." || clean === ".." || /[\/\\<>:"|?*\x00-\x1f]/.test(clean)) {
+  if (!clean || clean === "." || clean === ".." || /[\\/\\\\<>:"|?*\\x00-\\x1f]/.test(clean)) {
     throw new Error("Enter a valid folder name without paths or special characters");
   }
   const directory = await getDirectory(parent);
-  try {
-    await directory.getDirectoryHandle(clean);
-    throw new Error("A folder with that name already exists");
-  } catch (error) {
-    if (error instanceof Error && error.message === "A folder with that name already exists") throw error;
-    if (!(error instanceof DOMException) || error.name !== "NotFoundError") throw error;
-  }
+  // Create directly instead of doing a separate existence check.
   const handle = await directory.getDirectoryHandle(clean, { create: true });
   return remember(pathFor(parent, clean), handle);
 }
-
 async function writeFile(path: string, content: string) {
   const handle = await getFile(path);
   const writable = await handle.createWritable();

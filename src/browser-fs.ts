@@ -87,6 +87,20 @@ async function openFolder() {
   return handle.name;
 }
 
+async function createFolderAtLocation(name: string) {
+  const clean = name.trim();
+  if (!clean || clean === "." || clean === ".." || /[\\/<>:"|?*\\x00-\\x1f]/.test(clean)) {
+    throw new Error("Enter a valid folder name without paths or special characters");
+  }
+  const picker = browserApi().showDirectoryPicker;
+  if (!picker) throw new Error("Folder access requires a recent version of Chrome or Edge.");
+  const parent = await picker.call(window, { mode: "readwrite" });
+  const folder = await parent.getDirectoryHandle(clean, { create: true });
+  handles.clear();
+  remember(clean, folder);
+  return clean;
+}
+
 async function openFile() {
   const picker = browserApi().showOpenFilePicker;
   if (!picker) throw new Error("File access requires a recent version of Chrome or Edge.");
@@ -133,5 +147,5 @@ async function searchFiles(folder: string, query: string) {
 }
 
 if (!window.codeLab && browserApi().showDirectoryPicker && browserApi().showOpenFilePicker) {
-  window.codeLab = { openFolder, openFile, readDir, readFile, createFile, createFolder, writeFile, searchFiles };
+  window.codeLab = { openFolder, openFile, readDir, readFile, createFile, createFolder, createFolderAtLocation, writeFile, searchFiles };
 }

@@ -1,7 +1,7 @@
 import "./browser-fs";
 import { useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
-import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, FilePlus2, Files, Folder, FolderOpen, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
+import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, FilePlus2, Files, Folder, FolderOpen, FolderPlus, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
 
 type Entry = { name: string; path: string; kind: "file" | "directory" };
 type Tab = { name: string; path: string; content: string; dirty?: boolean; saveHandle?: any };
@@ -22,6 +22,8 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [showNewFileInput, setShowNewFileInput] = useState(false);
   const [newFileName, setNewFileName] = useState("");
+  const [showNewFolderInput, setShowNewFolderInput] = useState(false);
+  const [newFolderName, setNewFolderName] = useState("");
   const current = tabs.find(t => t.path === active) ?? tabs[0];
 
   const language = useMemo(() => {
@@ -86,6 +88,21 @@ export default function App() {
       setStatus("Created " + fileName);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not create file");
+    }
+  }
+
+  async function createNewFolder() {
+    const name = newFolderName.trim();
+    if (!name) { setStatus("Enter a folder name"); return; }
+    if (!explorerFolder || !window.codeLab) { setStatus("Open a folder first to create a folder inside it"); return; }
+    try {
+      await window.codeLab.createFolder(explorerFolder, name);
+      setEntries(await window.codeLab.readDir(explorerFolder));
+      setNewFolderName("");
+      setShowNewFolderInput(false);
+      setStatus("Created folder " + name);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not create folder");
     }
   }
 
@@ -158,9 +175,10 @@ export default function App() {
         <div className="activity-spacer" /><button className="activity"><Zap /></button><button className="activity" onClick={() => setSidebar("settings")}><Settings2 /></button>
       </aside>
       <aside className="sidebar">
-        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><div className="side-heading-actions">{sidebar === "explorer" && <button className="subtle-icon" onClick={() => { setShowNewFileInput(true); setNewFileName(""); }} title="New File"><FilePlus2 size={15} /></button>}<button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder} title={sidebar === "search" ? "Search" : "Open Folder"}><FolderOpen size={15} /></button></div></div>
+        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><div className="side-heading-actions">{sidebar === "explorer" && <><button className="subtle-icon" onClick={() => { setShowNewFileInput(true); setNewFileName(""); }} title="New File"><FilePlus2 size={15} /></button><button className="subtle-icon" onClick={() => { setShowNewFolderInput(true); setNewFolderName(""); }} title="New Folder"><FolderPlus size={15} /></button></>}<button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder} title={sidebar === "search" ? "Search" : "Open Folder"}><FolderOpen size={15} /></button></div></div>
         {sidebar === "explorer" ? <>
           <div className="section-label"><ChevronDown size={13} />{root?.split(/[\\/]/).pop() ?? "NO FOLDER OPEN"}</div>
+          {showNewFolderInput && <form onSubmit={e => { e.preventDefault(); void createNewFolder(); }} style={{ display: "flex", gap: 6, padding: "8px 10px" }}><input autoFocus value={newFolderName} onChange={e => setNewFolderName(e.target.value)} placeholder="Enter folder name..." aria-label="New folder name" style={{ minWidth: 0, width: "100%", background: "#20212a", color: "#fff", border: "1px solid #6c63ff", borderRadius: 5, padding: "6px 8px", outline: "none" }} onKeyDown={e => { if (e.key === "Escape") setShowNewFolderInput(false); }} /><button type="submit" className="subtle-icon" title="Create folder"><FolderPlus size={15} /></button><button type="button" className="subtle-icon" title="Cancel" onClick={() => setShowNewFolderInput(false)}><X size={15} /></button></form>}
           {showNewFileInput && <form onSubmit={e => { e.preventDefault(); void createNewFile(); }} style={{ display: "flex", gap: 6, padding: "8px 10px" }}><input autoFocus value={newFileName} onChange={e => setNewFileName(e.target.value)} placeholder="Enter file name..." aria-label="New file name" style={{ minWidth: 0, width: "100%", background: "#20212a", color: "#fff", border: "1px solid #6c63ff", borderRadius: 5, padding: "6px 8px", outline: "none" }} onKeyDown={e => { if (e.key === "Escape") setShowNewFileInput(false); }} /><button type="submit" className="subtle-icon" title="Create file"><FilePlus2 size={15} /></button><button type="button" className="subtle-icon" title="Cancel" onClick={() => setShowNewFileInput(false)}><X size={15} /></button></form>}
           {entries.length ? entries.map(e => <button className="file-row" key={e.path} onClick={() => openEntry(e)}>{e.kind === "directory" ? <Folder className="folder-icon" size={15} /> : <FileCode2 className="file-icon" size={15} />}<span>{e.name}</span></button>) : <div className="empty-explorer"><div className="empty-icon"><FolderOpen size={23} /></div><p>Your workspace starts here.</p><span>Open a folder to explore your project files.</span><button className="primary-button" onClick={openFolder}>Open Folder</button></div>}
         </> : sidebar === "search" ? <div className="search-pane">

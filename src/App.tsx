@@ -94,18 +94,17 @@ export default function App() {
   async function createNewFolder() {
     const name = newFolderName.trim();
     if (!name) { setStatus("Enter a folder name"); return; }
-    const picker = (window as any).showDirectoryPicker;
-    if (!picker) { setStatus("Choose a location using a recent version of Chrome or Edge"); return; }
+    if (!(window as any).codeLab?.createFolderAtLocation) { setStatus("Folder access requires a recent version of Chrome or Edge"); return; }
     setStatus("Choose where to create " + name + "...");
     try {
-      const parentHandle = await picker.call(window, { mode: "readwrite" });
-      await parentHandle.getDirectoryHandle(name, { create: true });
+      const folder = await (window as any).codeLab.createFolderAtLocation(name);
+      setRoot(folder);
+      setExplorerFolder(folder);
+      setEntries(await window.codeLab.readDir(folder));
+      setSidebar("explorer");
       setNewFolderName("");
       setShowNewFolderInput(false);
-      setStatus("Created folder " + name + " in " + parentHandle.name);
-      if (explorerFolder === parentHandle.name && window.codeLab) {
-        setEntries(await window.codeLab.readDir(explorerFolder));
-      }
+      setStatus("Created and opened folder " + name);
     } catch (error) {
       if ((error as Error)?.name === "AbortError") { setStatus("Folder creation cancelled"); return; }
       setStatus(error instanceof Error ? error.message : "Could not create folder");

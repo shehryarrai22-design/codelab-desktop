@@ -4,7 +4,7 @@ import Editor from "@monaco-editor/react";
 import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, FilePlus2, Files, Folder, FolderOpen, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
 
 type Entry = { name: string; path: string; kind: "file" | "directory" };
-type Tab = { name: string; path: string; content: string; dirty?: boolean };
+type Tab = { name: string; path: string; content: string; dirty?: boolean; saveHandle?: any };
 type SearchResult = { name: string; path: string; line: number; preview: string };
 const starter = ["// Welcome to CodeLab", "// A focused workspace for building great things.", "", "function greet(name: string) {", '  return "Hello, " + name + "! Welcome to CodeLab."; ', "}", "", 'console.log(greet("developer"));', ""].join("\n");
 
@@ -62,12 +62,18 @@ export default function App() {
   }
 
   async function createNewFile() {
-    if (!window.codeLab || !explorerFolder) {
-      setStatus("Open a folder first to create a file");
-      return;
-    }
     const name = newFileName.trim();
     if (!name) { setStatus("Enter a file name"); return; }
+    if (!explorerFolder) {
+      const path = "untitled:" + name + ":" + Date.now();
+      setTabs(old => [...old, { name, path, content: "" }]);
+      setActive(path);
+      setNewFileName("");
+      setShowNewFileInput(false);
+      setStatus("New file ready — use Save to choose where to store it");
+      return;
+    }
+    if (!window.codeLab) { setStatus("File access is unavailable in this browser"); return; }
     try {
       const filePath = await window.codeLab.createFile(explorerFolder, name);
       const fileName = filePath.split(/[\\/]/).pop() ?? name;
@@ -88,11 +94,31 @@ export default function App() {
   }
 
   async function save() {
-    if (window.codeLab && current.path !== "welcome.ts") {
-      await window.codeLab.writeFile(current.path, current.content);
-      setTabs(old => old.map(t => t.path === active ? { ...t, dirty: false } : t));
-      setStatus("All changes saved");
-    } else setStatus("Open a local file to save changes");
+    try {
+      if (current.path.startsWith("untitled:")) {
+        const picker = (window as any).showSaveFilePicker;
+        if (!picker) { setStatus("Save As requires a recent version of Chrome or Edge"); return; }
+        const handle = await picker.call(window, { suggestedName: current.name });
+        const writable = await handle.createWritable();
+        await writable.write(current.content);
+        await writable.close();
+        setTabs(old => old.map(t => t.path === active ? { ...t, path: "saved:" + handle.name + ":" + Date.now(), name: handle.name, saveHandle: handle, dirty: false } : t));
+        setStatus("Saved " + handle.name);
+      } else if (current.saveHandle) {
+        const writable = await current.saveHandle.createWritable();
+        await writable.write(current.content);
+        await writable.close();
+        setTabs(old => old.map(t => t.path === active ? { ...t, dirty: false } : t));
+        setStatus("All changes saved");
+      } else if (window.codeLab && current.path !== "welcome.ts") {
+        await window.codeLab.writeFile(current.path, current.content);
+        setTabs(old => old.map(t => t.path === active ? { ...t, dirty: false } : t));
+        setStatus("All changes saved");
+      } else setStatus("Use New File to create a file, then Save As to choose its location");
+    } catch (error) {
+      if ((error as Error)?.name === "AbortError") return;
+      setStatus(error instanceof Error ? error.message : "Could not save file");
+    }
   }
 
   useEffect(() => {
@@ -132,7 +158,7 @@ export default function App() {
         <div className="activity-spacer" /><button className="activity"><Zap /></button><button className="activity" onClick={() => setSidebar("settings")}><Settings2 /></button>
       </aside>
       <aside className="sidebar">
-        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><div className="side-heading-actions">{sidebar === "explorer" && <button className="subtle-icon" onClick={() => { if (!explorerFolder) { setStatus("Open a folder first to create a file"); return; } setShowNewFileInput(true); setNewFileName(""); }} title="New File"><FilePlus2 size={15} /></button>}<button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder} title={sidebar === "search" ? "Search" : "Open Folder"}><FolderOpen size={15} /></button></div></div>
+        <div className="side-heading"><span>{sidebar.toUpperCase()}</span><div className="side-heading-actions">{sidebar === "explorer" && <button className="subtle-icon" onClick={() => { setShowNewFileInput(true); setNewFileName(""); }} title="New File"><FilePlus2 size={15} /></button>}<button className="subtle-icon" onClick={sidebar === "search" ? runSearch : openFolder} title={sidebar === "search" ? "Search" : "Open Folder"}><FolderOpen size={15} /></button></div></div>
         {sidebar === "explorer" ? <>
           <div className="section-label"><ChevronDown size={13} />{root?.split(/[\\/]/).pop() ?? "NO FOLDER OPEN"}</div>
           {showNewFileInput && <form onSubmit={e => { e.preventDefault(); void createNewFile(); }} style={{ display: "flex", gap: 6, padding: "8px 10px" }}><input autoFocus value={newFileName} onChange={e => setNewFileName(e.target.value)} placeholder="Enter file name..." aria-label="New file name" style={{ minWidth: 0, width: "100%", background: "#20212a", color: "#fff", border: "1px solid #6c63ff", borderRadius: 5, padding: "6px 8px", outline: "none" }} onKeyDown={e => { if (e.key === "Escape") setShowNewFileInput(false); }} /><button type="submit" className="subtle-icon" title="Create file"><FilePlus2 size={15} /></button><button type="button" className="subtle-icon" title="Cancel" onClick={() => setShowNewFileInput(false)}><X size={15} /></button></form>}

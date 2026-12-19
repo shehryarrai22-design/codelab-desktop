@@ -60,6 +60,23 @@ async function createFile(folder: string, name: string) {
   return remember(pathFor(folder, clean), handle);
 }
 
+async function createFolder(parent: string, name: string) {
+  const clean = name.trim();
+  if (!clean || clean === "." || clean === ".." || /[\/\\<>:"|?*\x00-\x1f]/.test(clean)) {
+    throw new Error("Enter a valid folder name without paths or special characters");
+  }
+  const directory = await getDirectory(parent);
+  try {
+    await directory.getDirectoryHandle(clean);
+    throw new Error("A folder with that name already exists");
+  } catch (error) {
+    if (error instanceof Error && error.message === "A folder with that name already exists") throw error;
+    if (!(error instanceof DOMException) || error.name !== "NotFoundError") throw error;
+  }
+  const handle = await directory.getDirectoryHandle(clean, { create: true });
+  return remember(pathFor(parent, clean), handle);
+}
+
 async function writeFile(path: string, content: string) {
   const handle = await getFile(path);
   const writable = await handle.createWritable();
@@ -123,5 +140,5 @@ async function searchFiles(folder: string, query: string) {
 }
 
 if (!window.codeLab && browserApi().showDirectoryPicker && browserApi().showOpenFilePicker) {
-  window.codeLab = { openFolder, openFile, readDir, readFile, createFile, writeFile, searchFiles };
+  window.codeLab = { openFolder, openFile, readDir, readFile, createFile, createFolder, writeFile, searchFiles };
 }

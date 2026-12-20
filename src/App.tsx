@@ -64,10 +64,14 @@ export default function App() {
           ? "javascript"
           : null;
       const markers = monacoInstance.editor.getModelMarkers({})
-        .filter((marker: any) =>
-          marker.resource?.toString() === model.uri.toString() &&
-          (!expectedOwner || marker.owner === expectedOwner || marker.owner === "typescript")
-        );
+        .filter((marker: any) => {
+          if (marker.resource?.toString() !== model.uri.toString()) return false;
+          if (expectedOwner && marker.owner !== expectedOwner) return false;
+          // JavaScript parser can leave a stale annotation warning on a .ts model.
+          if (model.getLanguageId() === "typescript" &&
+              marker.message?.includes("Type annotations can only be used in TypeScript files")) return false;
+          return true;
+        });
       setDiagnostics(markers.map((marker: any) => ({
         message: marker.message,
         severity: marker.severity,

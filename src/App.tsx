@@ -1,5 +1,5 @@
 import "./browser-fs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import { emmetHTML } from "emmet-monaco-es";
@@ -126,7 +126,7 @@ export default function App() {
     };
   }, [terminal]);
 
-  async function sendTerminalCommand(event: React.FormEvent<HTMLFormElement>) {
+  async function sendTerminalCommand(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const command = terminalInput;
     if (!command.trim()) return;

@@ -34,6 +34,8 @@ export default function App() {
   const [active, setActive] = useState("welcome.ts");
   const [sidebar, setSidebar] = useState("explorer");
   const [terminal, setTerminal] = useState(false);
+  const [terminalOutput, setTerminalOutput] = useState("");
+  const [terminalInput, setTerminalInput] = useState("");
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [diagnostics, setDiagnostics] = useState<EditorDiagnostic[]>([]);
   const [editorInstance, setEditorInstance] = useState<any>(null);
@@ -100,6 +102,47 @@ export default function App() {
       modelListener.dispose();
     };
   }, [editorInstance, monacoInstance, active]);
+
+
+  useEffect(() => {
+    if (!terminal) return;
+    const api = (window as any).codeLab;
+    if (!api?.startTerminal) {
+      setTerminalOutput("The native terminal is available in the CodeLab desktop app.\\r\\nThe browser preview cannot run computer commands.\\r\\n");
+      return;
+    }
+    let mounted = true;
+    setTerminalOutput("Starting terminal...\\r\\n");
+    const unsubscribe = api.onTerminalData((data: string) => {
+      if (mounted) setTerminalOutput((old: string) => (old + data).slice(-50000));
+    });
+    api.startTerminal(root ?? undefined).catch((error: Error) => {
+      if (mounted) setTerminalOutput((old: string) => old + "\\r\\nCould not start terminal: " + error.message + "\\r\\n");
+    });
+    return () => {
+      mounted = false;
+      unsubscribe?.();
+      void api.stopTerminal?.();
+    };
+  }, [terminal]);
+
+  async function sendTerminalCommand(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const command = terminalInput;
+    if (!command.trim()) return;
+    setTerminalInput("");
+    setTerminalOutput(old => (old + "\\r\\n> " + command + "\\r\\n").slice(-50000));
+    try {
+      const api = (window as any).codeLab;
+      if (!api?.writeTerminal) {
+        setTerminalOutput(old => old + "Run commands in the CodeLab desktop app, not the browser preview.\\r\\n");
+        return;
+      }
+      await api.writeTerminal(command);
+    } catch (error) {
+      setTerminalOutput(old => old + (error instanceof Error ? error.message : "Could not send command") + "\\r\\n");
+    }
+  }
 
   function goToDiagnostic(item: EditorDiagnostic) {
     if (!editorInstance) return;
@@ -283,7 +326,7 @@ export default function App() {
         <div className="breadcrumb"><span>{root?.split(/[\\/]/).pop() ?? "codelab"}</span><ChevronRight size={13} /><FileCode2 size={13} /><span>{current?.name}</span></div>
         <div className="editor-wrap"><Editor height="100%" language={language} theme="vs-dark" value={current?.content ?? ""} onChange={update} onMount={(editor, monaco) => { configureEditorIntelligence(monaco); setEditorInstance(editor); setMonacoInstance(monaco); }} options={{ minimap: { enabled: true }, fontSize: 14, fontFamily: "'JetBrains Mono','Cascadia Code',monospace", fontLigatures: true, padding: { top: 20 }, smoothScrolling: true, cursorBlinking: "smooth", scrollBeyondLastLine: false, automaticLayout: true, quickSuggestions: { other: true, comments: false, strings: true }, quickSuggestionsDelay: 80, suggestOnTriggerCharacters: true, acceptSuggestionOnEnter: "on", tabCompletion: "on", wordBasedSuggestions: "currentDocument", suggestSelection: "first", parameterHints: { enabled: true }, autoIndent: "full", autoClosingBrackets: "always", autoClosingQuotes: "always", autoSurround: "languageDefined", formatOnPaste: true, formatOnType: true, bracketPairColorization: { enabled: true }, guides: { bracketPairs: true, indentation: true }, acceptSuggestionOnCommitCharacter: true, snippetSuggestions: "top", suggest: { preview: true, showWords: true, showSnippets: true, showFunctions: true, showMethods: true, showVariables: true, showProperties: true, showClasses: true, showModules: true, showKeywords: true, showValues: true, showConstants: true, showFiles: true, showFolders: true, showReferences: true, showTypeParameters: true } }} /></div>
         {problemsOpen && <div className="terminal-panel" style={{ height: 190, minHeight: 150, overflow: "auto" }}><div className="terminal-heading">PROBLEMS <span style={{ marginLeft: 10, color: "#a1a1aa", fontWeight: 400 }}>{errorCount} errors · {warningCount} warnings</span><button className="subtle-icon push" onClick={() => setProblemsOpen(false)}><X size={15} /></button></div><div style={{ padding: "6px 12px" }}>{diagnostics.length === 0 ? <div style={{ color: "#9ca3af", padding: "18px 8px", textAlign: "center" }}>No problems detected in this file.</div> : diagnostics.map((item, index) => <button key={`${item.startLineNumber}-${item.startColumn}-${index}`} onClick={() => goToDiagnostic(item)} style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", border: 0, borderRadius: 4, padding: "6px 8px", background: "transparent", color: "#d4d4d8", textAlign: "left", cursor: "pointer" }}><span style={{ color: item.severity === 8 ? "#f87171" : item.severity === 4 ? "#fbbf24" : "#60a5fa", flexShrink: 0 }}>{item.severity === 8 ? "●" : item.severity === 4 ? "▲" : "ⓘ"}</span><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.message}</span><span style={{ color: "#9ca3af", fontSize: 11, flexShrink: 0 }}>Ln {item.startLineNumber}, Col {item.startColumn}</span></button>)}</div></div>}
-        {terminal && <div className="terminal-panel"><div className="terminal-heading">TERMINAL<button className="subtle-icon push" onClick={() => setTerminal(false)}><X size={15} /></button></div><div className="terminal-content"><span className="prompt">codelab</span> ~ <span className="prompt">▍</span><p className="terminal-hint">Integrated terminal is planned for a future milestone.</p></div></div>}
+        {terminal && <div className="terminal-panel terminal-live"><div className="terminal-heading">TERMINAL <span className="terminal-shell-label">LOCAL SHELL</span><button className="subtle-icon push" onClick={() => setTerminal(false)} title="Close terminal"><X size={15} /></button></div><pre className="terminal-output">{terminalOutput || "Starting terminal..."}</pre><form className="terminal-input-row" onSubmit={sendTerminalCommand}><span className="prompt">&gt;</span><input autoComplete="off" spellCheck={false} value={terminalInput} onChange={e => setTerminalInput(e.target.value)} placeholder="Type a command and press Enter..." aria-label="Terminal command" /><button type="submit" disabled={!terminalInput.trim()}>Run</button></form></div>}
         <div className="panel-toggle"><button onClick={() => { setTerminal(!terminal); setProblemsOpen(false); }}><TerminalSquare size={14} /> Terminal</button><button onClick={() => { setProblemsOpen(!problemsOpen); setTerminal(false); }}><Activity size={14} /> Problems {diagnostics.length > 0 && <span style={{ marginLeft: 4, color: errorCount ? "#f87171" : "#fbbf24" }}>{diagnostics.length}</span>}</button></div>
       </main>
     </div>

@@ -41,10 +41,14 @@ export default function App() {
 
   useEffect(() => {
     if (!editorInstance || !monacoInstance) return;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const refreshDiagnostics = () => {
       const model = editorInstance.getModel();
       if (!model) { setDiagnostics([]); return; }
-      const markers = monacoInstance.editor.getModelMarkers({ resource: model.uri });
+      // Read all Monaco markers, then select the active model. This avoids
+      // missing diagnostics when a language worker publishes markers later.
+      const markers = monacoInstance.editor.getModelMarkers({})
+        .filter((marker: any) => marker.resource?.toString() === model.uri.toString());
       setDiagnostics(markers.map((marker: any) => ({
         message: marker.message,
         severity: marker.severity,
@@ -54,10 +58,24 @@ export default function App() {
         endColumn: marker.endColumn,
       })));
     };
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(refreshDiagnostics, 300);
+    };
+    const model = editorInstance.getModel();
     refreshDiagnostics();
-    const markerListener = monacoInstance.editor.onDidChangeMarkers(refreshDiagnostics);
-    const modelListener = editorInstance.onDidChangeModel(refreshDiagnostics);
-    return () => { markerListener.dispose(); modelListener.dispose(); };
+    const contentListener = model?.onDidChangeContent(scheduleRefresh);
+    const markerListener = monacoInstance.editor.onDidChangeMarkers(scheduleRefresh);
+    const modelListener = editorInstance.onDidChangeModel(() => {
+      contentListener?.dispose();
+      scheduleRefresh();
+    });
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      contentListener?.dispose();
+      markerListener.dispose();
+      modelListener.dispose();
+    };
   }, [editorInstance, monacoInstance, active]);
 
   function goToDiagnostic(item: EditorDiagnostic) {

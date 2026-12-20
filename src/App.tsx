@@ -12,6 +12,7 @@ emmetHTML(monaco, ["html"]);
 type Entry = { name: string; path: string; kind: "file" | "directory" };
 type Tab = { name: string; path: string; content: string; dirty?: boolean; saveHandle?: any };
 type SearchResult = { name: string; path: string; line: number; preview: string };
+type EditorDiagnostic = { message: string; severity: number; startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number };
 const starter = ["// Welcome to CodeLab", "// A focused workspace for building great things.", "", "function greet(name: string) {", '  return "Hello, " + name + "! Welcome to CodeLab."; ', "}", "", 'console.log(greet("developer"));', ""].join("\n");
 
 export default function App() {
@@ -22,6 +23,10 @@ export default function App() {
   const [active, setActive] = useState("welcome.ts");
   const [sidebar, setSidebar] = useState("explorer");
   const [terminal, setTerminal] = useState(false);
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<EditorDiagnostic[]>([]);
+  const [editorInstance, setEditorInstance] = useState<any>(null);
+  const [monacoInstance, setMonacoInstance] = useState<any>(null);
   const [status, setStatus] = useState("Ready");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -31,6 +36,36 @@ export default function App() {
   const [showNewFolderInput, setShowNewFolderInput] = useState(false);
   const [newFolderName, setNewFolderName] = useState("");
   const current = tabs.find(t => t.path === active) ?? tabs[0];
+  const errorCount = diagnostics.filter(item => item.severity === 8).length;
+  const warningCount = diagnostics.filter(item => item.severity === 4).length;
+
+  useEffect(() => {
+    if (!editorInstance || !monacoInstance) return;
+    const refreshDiagnostics = () => {
+      const model = editorInstance.getModel();
+      if (!model) { setDiagnostics([]); return; }
+      const markers = monacoInstance.editor.getModelMarkers({ resource: model.uri });
+      setDiagnostics(markers.map((marker: any) => ({
+        message: marker.message,
+        severity: marker.severity,
+        startLineNumber: marker.startLineNumber,
+        startColumn: marker.startColumn,
+        endLineNumber: marker.endLineNumber,
+        endColumn: marker.endColumn,
+      })));
+    };
+    refreshDiagnostics();
+    const markerListener = monacoInstance.editor.onDidChangeMarkers(refreshDiagnostics);
+    const modelListener = editorInstance.onDidChangeModel(refreshDiagnostics);
+    return () => { markerListener.dispose(); modelListener.dispose(); };
+  }, [editorInstance, monacoInstance, active]);
+
+  function goToDiagnostic(item: EditorDiagnostic) {
+    if (!editorInstance) return;
+    editorInstance.setPosition({ lineNumber: item.startLineNumber, column: item.startColumn });
+    editorInstance.revealLineInCenter(item.startLineNumber);
+    editorInstance.focus();
+  }
 
   const language = useMemo(() => {
     const ext = current?.name.split(".").pop() ?? "";
@@ -205,11 +240,12 @@ export default function App() {
       <main className="editor-area">
         <div className="tabs-bar">{tabs.map(t => <div key={t.path} className={active === t.path ? "tab active-tab" : "tab"} onClick={() => setActive(t.path)}><FileCode2 size={14} /><span>{t.name}</span>{t.dirty && <i className="dirty-dot" />}<button className="tab-close" onClick={ev => { ev.stopPropagation(); const next = tabs.filter(x => x.path !== t.path); setTabs(next.length ? next : [{ name: "welcome.ts", path: "welcome.ts", content: starter }]); if (active === t.path) setActive(next[0]?.path ?? "welcome.ts"); }}><X size={13} /></button></div>)}<div className="tab-fill" /><button className="save-button" onClick={save}>Save</button></div>
         <div className="breadcrumb"><span>{root?.split(/[\\/]/).pop() ?? "codelab"}</span><ChevronRight size={13} /><FileCode2 size={13} /><span>{current?.name}</span></div>
-        <div className="editor-wrap"><Editor height="100%" language={language} theme="vs-dark" value={current?.content ?? ""} onChange={update} onMount={(_editor, monaco) => { configureEditorIntelligence(monaco); }} options={{ minimap: { enabled: true }, fontSize: 14, fontFamily: "'JetBrains Mono','Cascadia Code',monospace", fontLigatures: true, padding: { top: 20 }, smoothScrolling: true, cursorBlinking: "smooth", scrollBeyondLastLine: false, automaticLayout: true, quickSuggestions: { other: true, comments: false, strings: true }, quickSuggestionsDelay: 80, suggestOnTriggerCharacters: true, acceptSuggestionOnEnter: "on", tabCompletion: "on", wordBasedSuggestions: "currentDocument", suggestSelection: "first", parameterHints: { enabled: true }, autoIndent: "full", autoClosingBrackets: "always", autoClosingQuotes: "always", autoSurround: "languageDefined", formatOnPaste: true, formatOnType: true, bracketPairColorization: { enabled: true }, guides: { bracketPairs: true, indentation: true }, acceptSuggestionOnCommitCharacter: true, snippetSuggestions: "top", suggest: { preview: true, showWords: true, showSnippets: true, showFunctions: true, showMethods: true, showVariables: true, showProperties: true, showClasses: true, showModules: true, showKeywords: true, showValues: true, showConstants: true, showFiles: true, showFolders: true, showReferences: true, showTypeParameters: true } }} /></div>
+        <div className="editor-wrap"><Editor height="100%" language={language} theme="vs-dark" value={current?.content ?? ""} onChange={update} onMount={(editor, monaco) => { configureEditorIntelligence(monaco); setEditorInstance(editor); setMonacoInstance(monaco); }} options={{ minimap: { enabled: true }, fontSize: 14, fontFamily: "'JetBrains Mono','Cascadia Code',monospace", fontLigatures: true, padding: { top: 20 }, smoothScrolling: true, cursorBlinking: "smooth", scrollBeyondLastLine: false, automaticLayout: true, quickSuggestions: { other: true, comments: false, strings: true }, quickSuggestionsDelay: 80, suggestOnTriggerCharacters: true, acceptSuggestionOnEnter: "on", tabCompletion: "on", wordBasedSuggestions: "currentDocument", suggestSelection: "first", parameterHints: { enabled: true }, autoIndent: "full", autoClosingBrackets: "always", autoClosingQuotes: "always", autoSurround: "languageDefined", formatOnPaste: true, formatOnType: true, bracketPairColorization: { enabled: true }, guides: { bracketPairs: true, indentation: true }, acceptSuggestionOnCommitCharacter: true, snippetSuggestions: "top", suggest: { preview: true, showWords: true, showSnippets: true, showFunctions: true, showMethods: true, showVariables: true, showProperties: true, showClasses: true, showModules: true, showKeywords: true, showValues: true, showConstants: true, showFiles: true, showFolders: true, showReferences: true, showTypeParameters: true } }} /></div>
+        {problemsOpen && <div className="terminal-panel" style={{ height: 190, minHeight: 150, overflow: "auto" }}><div className="terminal-heading">PROBLEMS <span style={{ marginLeft: 10, color: "#a1a1aa", fontWeight: 400 }}>{errorCount} errors · {warningCount} warnings</span><button className="subtle-icon push" onClick={() => setProblemsOpen(false)}><X size={15} /></button></div><div style={{ padding: "6px 12px" }}>{diagnostics.length === 0 ? <div style={{ color: "#9ca3af", padding: "18px 8px", textAlign: "center" }}>No problems detected in this file.</div> : diagnostics.map((item, index) => <button key={`${item.startLineNumber}-${item.startColumn}-${index}`} onClick={() => goToDiagnostic(item)} style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", border: 0, borderRadius: 4, padding: "6px 8px", background: "transparent", color: "#d4d4d8", textAlign: "left", cursor: "pointer" }}><span style={{ color: item.severity === 8 ? "#f87171" : item.severity === 4 ? "#fbbf24" : "#60a5fa", flexShrink: 0 }}>{item.severity === 8 ? "●" : item.severity === 4 ? "▲" : "ⓘ"}</span><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.message}</span><span style={{ color: "#9ca3af", fontSize: 11, flexShrink: 0 }}>Ln {item.startLineNumber}, Col {item.startColumn}</span></button>)}</div></div>}
         {terminal && <div className="terminal-panel"><div className="terminal-heading">TERMINAL<button className="subtle-icon push" onClick={() => setTerminal(false)}><X size={15} /></button></div><div className="terminal-content"><span className="prompt">codelab</span> ~ <span className="prompt">▍</span><p className="terminal-hint">Integrated terminal is planned for a future milestone.</p></div></div>}
-        <div className="panel-toggle"><button onClick={() => setTerminal(!terminal)}><TerminalSquare size={14} /> Terminal</button><button><Activity size={14} /> Problems</button></div>
+        <div className="panel-toggle"><button onClick={() => { setTerminal(!terminal); setProblemsOpen(false); }}><TerminalSquare size={14} /> Terminal</button><button onClick={() => { setProblemsOpen(!problemsOpen); setTerminal(false); }}><Activity size={14} /> Problems {diagnostics.length > 0 && <span style={{ marginLeft: 4, color: errorCount ? "#f87171" : "#fbbf24" }}>{diagnostics.length}</span>}</button></div>
       </main>
     </div>
-    <footer className="statusbar"><div className="status-left"><span><GitBranch size={13} /> main</span><span><Activity size={13} /> 0 errors</span></div><div className="status-right"><span>{status}</span><span>UTF-8</span><span>{language}</span><span>Ln 1, Col 1</span><Bell size={13} /></div></footer>
+    <footer className="statusbar"><div className="status-left"><span><GitBranch size={13} /> main</span><span><Activity size={13} /> {errorCount} errors</span></div><div className="status-right"><span>{status}</span><span>UTF-8</span><span>{language}</span><span>Ln 1, Col 1</span><Bell size={13} /></div></footer>
   </div>;
 }

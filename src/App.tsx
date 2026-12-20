@@ -4,7 +4,18 @@ import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import { emmetHTML } from "emmet-monaco-es";
 import { configureEditorIntelligence } from "./editor-intelligence";
+import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
+import TypeScriptWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
 import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, FilePlus2, Files, Folder, FolderOpen, FolderPlus, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
+// Explicitly load Monaco's language workers in Vite. Without the TypeScript
+// worker, IntelliSense may appear partially functional while semantic diagnostics
+// (the Problems panel) remain empty.
+(globalThis as any).MonacoEnvironment = {
+  getWorker(_workerId: string, label: string) {
+    if (label === "typescript" || label === "javascript") return new TypeScriptWorker();
+    return new EditorWorker();
+  },
+};
 loader.config({ monaco });
 emmetHTML(monaco, ["html"]);
 

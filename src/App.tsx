@@ -4,10 +4,10 @@ import Editor, { loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import { emmetHTML } from "emmet-monaco-es";
 import { configureEditorIntelligence } from "./editor-intelligence";
+import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, FilePlus2, Files, Folder, FolderOpen, FolderPlus, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
 loader.config({ monaco });
 emmetHTML(monaco, ["html"]);
 
-import { Activity, Bell, ChevronDown, ChevronRight, Code2, Command, FileCode2, FilePlus2, Files, Folder, FolderOpen, FolderPlus, GitBranch, Search, Settings2, TerminalSquare, X, Zap } from "lucide-react";
 
 type Entry = { name: string; path: string; kind: "file" | "directory" };
 type Tab = { name: string; path: string; content: string; dirty?: boolean; saveHandle?: any };

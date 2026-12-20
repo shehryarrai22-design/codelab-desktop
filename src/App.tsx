@@ -58,8 +58,16 @@ export default function App() {
       if (!model) { setDiagnostics([]); return; }
       // Read all Monaco markers, then select the active model. This avoids
       // missing diagnostics when a language worker publishes markers later.
+      const expectedOwner = model.getLanguageId() === "typescript" || model.getLanguageId() === "typescriptreact"
+        ? "typescript"
+        : model.getLanguageId() === "javascript" || model.getLanguageId() === "javascriptreact"
+          ? "javascript"
+          : null;
       const markers = monacoInstance.editor.getModelMarkers({})
-        .filter((marker: any) => marker.resource?.toString() === model.uri.toString());
+        .filter((marker: any) =>
+          marker.resource?.toString() === model.uri.toString() &&
+          (!expectedOwner || marker.owner === expectedOwner || marker.owner === "typescript")
+        );
       setDiagnostics(markers.map((marker: any) => ({
         message: marker.message,
         severity: marker.severity,

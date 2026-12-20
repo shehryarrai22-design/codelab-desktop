@@ -1,9 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 
 const isDev = !app.isPackaged;
 const ignoredDirectories = new Set([".git", "node_modules", "dist", "release", ".next", "coverage"]);
+let terminalProcess: ChildProcessWithoutNullStreams | null = null;
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -111,6 +113,46 @@ ipcMain.handle("search:workspace", async (_e, folder: string, query: string) => 
 
   await walk(root);
   return results;
+});
+
+
+ipcMain.handle("terminal:start", async (event, requestedCwd?: string) => {
+  if (terminalProcess && !terminalProcess.killed) terminalProcess.kill();
+  const cwd = requestedCwd && path.isAbsolute(requestedCwd) ? requestedCwd : app.getPath("home");
+  const shell = process.platform === "win32"
+    ? (process.env.ComSpec || "cmd.exe")
+    : (process.env.SHELL || "/bin/bash");
+  const args = process.platform === "win32" ? ["/Q", "/K"] : ["--noprofile", "--norc", "-i"];
+  const child = spawn(shell, args, {
+    cwd, env: process.env, stdio: "pipe",
+    windowsHide: true
+  });
+  terminalProcess = child;
+  const send = (channel: string, value: string) => {
+    if (!event.sender.isDestroyed()) event.sender.send(channel, value);
+  };
+  child.stdout.on("data", chunk => send("terminal:data", chunk.toString()));
+  child.stderr.on("data", chunk => send("terminal:data", chunk.toString()));
+  child.on("error", error => send("terminal:data", "\\r\\nTerminal error: " + error.message + "\\r\\n"));
+  child.on("exit", code => {
+    send("terminal:data", "\\r\\n[Process exited" + (code === null ? "" : " with code " + code) + "]\\r\\n");
+    if (terminalProcess === child) terminalProcess = null;
+  });
+  return { pid: child.pid, cwd };
+});
+
+ipcMain.handle("terminal:write", async (_event, input: string) => {
+  if (!terminalProcess || terminalProcess.killed || !terminalProcess.stdin.writable) {
+    throw new Error("Terminal is not running");
+  }
+  terminalProcess.stdin.write(input + (process.platform === "win32" ? "\\r\\n" : "\\n"));
+  return true;
+});
+
+ipcMain.handle("terminal:stop", async () => {
+  if (terminalProcess && !terminalProcess.killed) terminalProcess.kill();
+  terminalProcess = null;
+  return true;
 });
 
 app.whenReady().then(() => {
